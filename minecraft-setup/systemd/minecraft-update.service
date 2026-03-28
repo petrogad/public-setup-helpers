@@ -1,0 +1,7 @@
+[Unit]
+Description=Check for Minecraft server updates
+
+[Service]
+Type=oneshot
+EnvironmentFile=/root/.env
+ExecStart=/root/scripts/mc-update.sh

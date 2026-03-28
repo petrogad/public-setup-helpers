@@ -1,0 +1,17 @@
+[Unit]
+Description=Minecraft Server
+After=network.target
+
+[Service]
+WorkingDirectory=/root
+EnvironmentFile=/root/.env
+ExecStart=java -Xms${MC_RAM_MIN} -Xmx${MC_RAM_MAX} -jar server.jar nogui
+ExecStop=/usr/bin/mcrcon -H 127.0.0.1 -P 25575 -p ${RCON_PASSWORD} "say Server shutting down in 10 seconds..." "save-all" stop
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SuccessExitStatus=0 143
+
+[Install]
+WantedBy=multi-user.target

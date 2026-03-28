@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MC_DIR="/root"
+
+usage() {
+    cat <<EOF
+Minecraft Server CLI
+
+Usage: mc <command> [args]
+
+Commands:
+  status          Show server status
+  start           Start the server
+  stop            Stop the server
+  restart         Restart the server
+  logs [N]        Tail logs (optionally last N lines, default: follow)
+  backup          Create a backup now
+  update          Force an update check now
+  console         Open interactive RCON console
+  version         Show current Minecraft version
+  help            Show this help message
+EOF
+}
+
+case "${1:-help}" in
+    status)
+        systemctl status minecraft
+        ;;
+    start)
+        systemctl start minecraft
+        echo "Minecraft server starting..."
+        ;;
+    stop)
+        systemctl stop minecraft
+        echo "Minecraft server stopped."
+        ;;
+    restart)
+        systemctl restart minecraft
+        echo "Minecraft server restarting..."
+        ;;
+    logs)
+        if [[ -n "${2:-}" ]]; then
+            journalctl -u minecraft -n "$2" --no-pager
+        else
+            journalctl -u minecraft -f
+        fi
+        ;;
+    backup)
+        source "${MC_DIR}/.env"
+        BACKUP_DIR="${MC_DIR}/backups"
+        mkdir -p "$BACKUP_DIR"
+        backup_file="${BACKUP_DIR}/backup-$(date +%F-%H%M).tar.gz"
+
+        # Save the world before backing up if server is running
+        if systemctl is-active --quiet minecraft; then
+            mcrcon -H 127.0.0.1 -P 25575 -p "$RCON_PASSWORD" "save-all" "say §e[Server] Backup in progress..." || true
+            sleep 3
+        fi
+
+        backup_targets=()
+        for item in world server.properties banned-players.json whitelist.json ops.json; do
+            if [[ -e "${MC_DIR}/${item}" ]]; then
+                backup_targets+=("$item")
+            fi
+        done
+
+        tar -czf "$backup_file" -C "$MC_DIR" "${backup_targets[@]}"
+        echo "Backup created: ${backup_file}"
+
+        # Clean old backups
+        source "${MC_DIR}/.env"
+        find "$BACKUP_DIR" -name "backup-*.tar.gz" -mtime +${BACKUP_RETENTION_DAYS:-7} -delete
+        ;;
+    update)
+        echo "Checking for updates..."
+        systemctl start minecraft-update.service
+        ;;
+    console)
+        source "${MC_DIR}/.env"
+        mcrcon -H 127.0.0.1 -P 25575 -p "$RCON_PASSWORD"
+        ;;
+    version)
+        if [[ -f "${MC_DIR}/.current-version" ]]; then
+            echo "Minecraft $(cat "${MC_DIR}/.current-version")"
+        else
+            echo "Version unknown (no .current-version file)"
+        fi
+        ;;
+    help|--help|-h)
+        usage
+        ;;
+    *)
+        echo "Unknown command: $1"
+        usage
+        exit 1
+        ;;
+esac
